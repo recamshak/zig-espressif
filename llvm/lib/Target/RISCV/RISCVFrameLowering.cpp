@@ -1737,6 +1737,22 @@ static unsigned getScavSlotsNumForRVV(MachineFunction &MF) {
   return MaxScavSlotsNum;
 }
 
+static unsigned getScavSlotsNumForESPV(const MachineFunction &MF) {
+  if (!MF.getSubtarget<RISCVSubtarget>().hasESPVTargetLowering())
+    return 0;
+
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB) {
+      if (!RISCVSubtarget::isESPVFrameIndexSpillOpcode(MI.getOpcode()))
+        continue;
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isFI())
+          return 1;
+    }
+
+  return 0;
+}
+
 static bool hasRVVFrameObject(const MachineFunction &MF) {
   // Originally, the function will scan all the stack objects to check whether
   // if there is any scalable vector object on the stack or not. However, it
@@ -1835,6 +1851,11 @@ void RISCVFrameLowering::processFunctionBeforeFrameFinalized(
   // contains any RVV spills.
   ScavSlotsNum = std::max(ScavSlotsNum, getScavSlotsNumForRVV(MF));
 
+  // ESPV stack accesses materialize frame addresses in GPRPIE after frame
+  // index elimination. High GPRPIE pressure can therefore require an emergency
+  // spill slot during the post-PEI scavenging pass.
+  ScavSlotsNum = std::max(ScavSlotsNum, getScavSlotsNumForESPV(MF));
+
   for (unsigned I = 0; I < ScavSlotsNum; I++) {
     int FI = MFI.CreateSpillStackObject(RegInfo->getSpillSize(*RC),
                                         RegInfo->getSpillAlign(*RC));
@@ -1898,7 +1919,6 @@ MachineBasicBlock::iterator RISCVFrameLowering::eliminateCallFramePseudoInstr(
                       needsDwarfCFI(MF) && !hasFP(MF),
                       /*NeedProbe=*/true, ProbeSize, DynAllocation,
                       MachineInstr::NoFlags);
-        inlineStackProbe(MF, MBB);
       } else {
         const RISCVRegisterInfo &RI = *STI.getRegisterInfo();
         RI.adjustReg(MBB, MI, DL, SPReg, SPReg, StackOffset::getFixed(Amount),
@@ -2054,7 +2074,8 @@ bool RISCVFrameLowering::assignCalleeSavedSpillSlots(
       if (FII != std::end(FixedCSRFIMap)) {
         int64_t Offset;
         if (RVFI->getPushPopKind(MF) ==
-            RISCVMachineFunctionInfo::PushPopKind::StdExtZcmp)
+                RISCVMachineFunctionInfo::PushPopKind::StdExtZcmp &&
+            STI.enableCMPushReverseWorkaround())
           Offset = -int64_t(RVFI->getRVPushRegs() - RegNum) * Size;
         else
           Offset = -int64_t(RegNum + 1) * Size;

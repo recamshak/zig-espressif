@@ -18,18 +18,24 @@
 
 using namespace llvm;
 
+const MCAsmInfo::AtSpecifier atSpecifiers[] = {{Xtensa::S_TPOFF, "TPOFF"}};
+
 XtensaMCAsmInfo::XtensaMCAsmInfo(const Triple &TT) {
   CodePointerSize = 4;
   CalleeSaveStackSlotSize = 4;
   PrivateGlobalPrefix = ".L";
   CommentString = "#";
   ZeroDirective = "\t.space\t";
+  Data16bitsDirective = "\t.2byte\t";
+  Data32bitsDirective = "\t.word\t";
   Data64bitsDirective = "\t.quad\t";
   GlobalDirective = "\t.global\t";
   UsesELFSectionDirectiveForBSS = true;
   SupportsDebugInformation = true;
+  AlignmentIsInBytes = true;
   ExceptionsType = ExceptionHandling::DwarfCFI;
-  AlignmentIsInBytes = false;
+
+  initializeAtSpecifiers(atSpecifiers);
 }
 
 void XtensaMCAsmInfo::printSpecifierExpr(raw_ostream &OS,

@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "XtensaTargetStreamer.h"
+#include "MCTargetDesc/XtensaMCAsmInfo.h"
 #include "XtensaInstPrinter.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/MC/MCAssembler.h"
@@ -61,7 +62,12 @@ void XtensaTargetAsmStreamer::emitLiteral(MCSymbol *LblSym, const MCExpr *Value,
     LiteralStr << CE->getValue() << "\n";
   } else if (auto SRE = dyn_cast<MCSymbolRefExpr>(Value)) {
     const MCSymbol &Sym = SRE->getSymbol();
-    LiteralStr << Sym.getName() << "\n";
+    Xtensa::Specifier Spec =
+        static_cast<Xtensa::Specifier>(SRE->getSpecifier());
+    LiteralStr << Sym.getName();
+    if (Spec == Xtensa::S_TPOFF)
+      LiteralStr << "@TPOFF";
+    LiteralStr << '\n';
   } else {
     llvm_unreachable("unexpected constant pool entry type");
   }
@@ -85,8 +91,15 @@ void XtensaTargetELFStreamer::emitLiteral(MCSymbol *LblSym, const MCExpr *Value,
   MCStreamer &OutStreamer = getStreamer();
   if (SwitchLiteralSection) {
     MCContext &Context = OutStreamer.getContext();
+    StringRef LiteralSectionPrefix = getLiteralSectionPrefix();
+    std::string SectionName;
+
     auto *CS = static_cast<MCSectionELF *>(OutStreamer.getCurrentSectionOnly());
-    std::string SectionName = getLiteralSectionName(CS->getName());
+    if (LiteralSectionPrefix != "") {
+      SectionName = LiteralSectionPrefix.str() + ".literal";
+    } else {
+      SectionName = getLiteralSectionName(CS->getName());
+    }
 
     MCSection *ConstSection = Context.getELFSection(
         SectionName, ELF::SHT_PROGBITS, ELF::SHF_EXECINSTR | ELF::SHF_ALLOC);
@@ -95,6 +108,8 @@ void XtensaTargetELFStreamer::emitLiteral(MCSymbol *LblSym, const MCExpr *Value,
     OutStreamer.switchSection(ConstSection);
   }
 
+  OutStreamer.emitCodeAlignment(Align(4),
+                                 OutStreamer.getContext().getSubtargetInfo());
   OutStreamer.emitLabel(LblSym, L);
   OutStreamer.emitValue(Value, 4, L);
 
@@ -106,12 +121,23 @@ void XtensaTargetELFStreamer::emitLiteral(MCSymbol *LblSym, const MCExpr *Value,
 void XtensaTargetELFStreamer::startLiteralSection(MCSection *BaseSection) {
   MCContext &Context = getStreamer().getContext();
 
-  std::string SectionName = getLiteralSectionName(BaseSection->getName());
+  StringRef LiteralSectionPrefix = getLiteralSectionPrefix();
+  std::string SectionName;
+
+  if (getTextSectionLiterals()) {
+    SectionName = BaseSection->getName();
+  } else if (LiteralSectionPrefix != "") {
+    SectionName = LiteralSectionPrefix.str() + ".literal";
+  } else {
+    SectionName = getLiteralSectionName(BaseSection->getName());
+  }
 
   MCSection *ConstSection = Context.getELFSection(
       SectionName, ELF::SHT_PROGBITS, ELF::SHF_EXECINSTR | ELF::SHF_ALLOC);
 
   ConstSection->setAlignment(Align(4));
+  MCStreamer &OutStreamer = getStreamer();
+  OutStreamer.switchSection(ConstSection);
 }
 
 MCELFStreamer &XtensaTargetELFStreamer::getStreamer() {

@@ -322,8 +322,7 @@ static bool actionRequiresCodeGen(BackendAction Action) {
 }
 
 static std::string flattenClangCommandLine(ArrayRef<std::string> Args,
-                                           StringRef MainFilename,
-                                           ArrayRef<StringRef> InputFiles) {
+                                           StringRef MainFilename) {
   if (Args.empty())
     return std::string{};
 
@@ -342,15 +341,7 @@ static std::string flattenClangCommandLine(ArrayRef<std::string> Args,
       i++; // Skip this argument and next one.
       continue;
     }
-    if (Arg.starts_with("-object-file-name"))
-      continue;
-    // Strip the source positional, matching either MainFilename (the
-    // -main-file-name basename) or one of the resolved frontend input paths
-    // (which is what the cc1 positional looks like for an absolute driver
-    // input). Avoid a generic basename match: it would also strip values of
-    // args like `-include <path>` whose trailing component happens to equal
-    // the source basename.
-    if (Arg == MainFilename || llvm::is_contained(InputFiles, Arg))
+    if (Arg.starts_with("-object-file-name") || Arg == MainFilename)
       continue;
     // Skip fmessage-length for reproducibility.
     if (Arg.starts_with("-fmessage-length"))
@@ -528,15 +519,8 @@ static bool initTargetOptions(const CompilerInstance &CI,
       Options.MCOptions.IASSearchPaths.push_back(
           Entry.IgnoreSysRoot ? Entry.Path : HSOpts.Sysroot + Entry.Path);
   Options.MCOptions.Argv0 = CodeGenOpts.Argv0 ? CodeGenOpts.Argv0 : "";
-  // Pass the resolved frontend inputs so flattenClangCommandLine can strip
-  // the cc1 source positional even when the driver received an absolute path
-  // (which won't match CodeGenOpts.MainFileName, that's just the basename).
-  SmallVector<StringRef, 1> InputFiles;
-  for (const auto &Input : CI.getFrontendOpts().Inputs)
-    if (Input.isFile())
-      InputFiles.push_back(Input.getFile());
   Options.MCOptions.CommandlineArgs = flattenClangCommandLine(
-      CodeGenOpts.CommandLineArgs, CodeGenOpts.MainFileName, InputFiles);
+      CodeGenOpts.CommandLineArgs, CodeGenOpts.MainFileName);
   Options.MCOptions.AsSecureLogFile = CodeGenOpts.AsSecureLogFile;
   Options.MCOptions.PPCUseFullRegisterNames =
       CodeGenOpts.PPCUseFullRegisterNames;
