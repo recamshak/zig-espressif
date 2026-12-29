@@ -15,6 +15,9 @@ to find and inspect the patch diffs.
 
 For other versions, check the git tags of this repository.
 
+The compiler reports version `0.17.1+espressif`. Zig keys its global cache by the version string, so a version shared
+with an upstream Zig makes the two toolchains evict each other's `maker` and `translate-c` from `~/.cache/zig`.
+
 ### Patches
 
  * all: Deleted unused files.
