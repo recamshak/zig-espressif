@@ -378,11 +378,16 @@ void XtensaFrameLowering::processFunctionBeforeFrameFinalized(
   }
   NeedRegs = std::min(16, NeedRegs);
 
+  // XtensaInstrInfo::adjustStackPtr needs a scratch register around each call
+  // when the outgoing argument area is not part of the fixed frame.
+  bool AdjustsSPAroundCalls = !hasReservedCallFrame(MF) &&
+                              MF.getFrameInfo().getMaxCallFrameSize() > 0;
+
   // In WindowedABI mode add register scavenging slot
   // FIXME: It may be posssible to add spill slot by more optimal way
   if (STI.isWindowedABI() &&
       ((MF.getFrameInfo().estimateStackSize(MF) > STACK_SIZE_THRESHOLD) ||
-      (NeedRegs > 0))) {
+      (NeedRegs > 0) || AdjustsSPAroundCalls)) {
     MachineFrameInfo &MFI = MF.getFrameInfo();
     const TargetRegisterClass &RC = Xtensa::ARRegClass;
     const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
@@ -401,7 +406,7 @@ void XtensaFrameLowering::processFunctionBeforeFrameFinalized(
   auto *XtensaFI = MF.getInfo<XtensaMachineFunctionInfo>();
   unsigned ScavSlotsNum = 0;
 
-  if (!isInt<12>(MaxSPOffset))
+  if (!isInt<12>(MaxSPOffset) || AdjustsSPAroundCalls)
     ScavSlotsNum = 1;
 
   // Far branches over 18-bit offset require a spill slot for scratch register.
