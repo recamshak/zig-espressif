@@ -22,6 +22,7 @@ For other versions, check the git tags of this repository.
  * LLVM: Don't pass -static when building executables.
  * LLVM: OpenBSD `llvm-config` logic
  * LLVM: handle private functions correctly in MIPS backend
+ * LLVM: handle private functions correctly in Xtensa backend
  * Clang: Ignore the examples directory
  * Clang: Disable building of libclang-cpp.so.
  * Clang: remove `nvptx-arch` and `amdgpu-arch` symlinks

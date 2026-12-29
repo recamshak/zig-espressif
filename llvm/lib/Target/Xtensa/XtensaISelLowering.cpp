@@ -1163,6 +1163,7 @@ XtensaTargetLowering::LowerCall(CallLoweringInfo &CLI,
   std::string name;
   unsigned char TF = 0;
   bool HasShortCallAttr = false;
+  bool IsPrivateCallee = false;
 
   // Accept direct calls by converting symbolic call addresses to the
   // associated Target* opcodes.
@@ -1176,6 +1177,7 @@ XtensaTargetLowering::LowerCall(CallLoweringInfo &CLI,
   } else if (GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
     const GlobalValue *GV = G->getGlobal();
     name = GV->getName().str();
+    IsPrivateCallee = GV->hasPrivateLinkage();
     if (auto *F = dyn_cast<Function>(GV))
       if (F->hasFnAttribute("short-call")) {
         HasShortCallAttr = true;
@@ -1192,7 +1194,7 @@ XtensaTargetLowering::LowerCall(CallLoweringInfo &CLI,
     unsigned LabelId = XtensaFI->createCPLabelId();
 
     XtensaConstantPoolValue *CPV = XtensaConstantPoolSymbol::Create(
-        *DAG.getContext(), name.c_str(), LabelId, false, Modifier);
+        *DAG.getContext(), name.c_str(), LabelId, IsPrivateCallee, Modifier);
 
     // Get the address of the callee into a register
     SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVT, Align(4), 0, TF);
